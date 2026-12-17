@@ -12,16 +12,40 @@ class HomeController extends Controller
      */
     public function index(Request $request)
     {
-        // TODO 3: Lengkapi logika index():
-        // 1. Buat query pencarian berdasarkan judul, penulis, atau penerbit jika ada input 'search'
-        // 2. Tambahkan filter penerbit dan filter ketersediaan stok jika ada input 'penerbit' / 'status'
-        // 3. Tambahkan pengurutan data berdasarkan input 'sort' (judul, tahun, stok, default: latest)
-        // 4. Lakukan paginasi 8 data dengan withQueryString()
-        // 5. Ambil list penerbit unik untuk opsi dropdown filter
-        // 6. Return view 'home' dengan data buku dan list penerbit
+        $buku = Buku::when($request->search, function ($query, $search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('judul', 'like', "%{$search}%")
+                      ->orWhere('penulis', 'like', "%{$search}%")
+                      ->orWhere('penerbit', 'like', "%{$search}%");
+                });
+            })
+            ->when($request->penerbit, function ($query, $penerbit) {
+                $query->where('penerbit', $penerbit);
+            })
+            ->when($request->status, function ($query, $status) {
+                if ($status === 'tersedia') {
+                    $query->where('stok', '>', 0);
+                } elseif ($status === 'habis') {
+                    $query->where('stok', '<=', 0);
+                }
+            })
+            ->when($request->sort, function ($query, $sort) {
+                if ($sort === 'judul') {
+                    $query->orderBy('judul', 'asc');
+                } elseif ($sort === 'tahun') {
+                    $query->orderBy('tahun_terbit', 'desc');
+                } elseif ($sort === 'stok') {
+                    $query->orderBy('stok', 'desc');
+                } else {
+                    $query->latest();
+                }
+            }, function ($query) {
+                $query->latest();
+            })
+            ->paginate(8)
+            ->withQueryString();
 
-        $buku = Buku::paginate(8);
-        $listPenerbit = collect();
+        $listPenerbit = Buku::select('penerbit')->distinct()->pluck('penerbit');
 
         return view('home', compact('buku', 'listPenerbit'));
     }
@@ -31,7 +55,6 @@ class HomeController extends Controller
      */
     public function show(Buku $buku)
     {
-        // TODO 3: Kembalikan view 'home_show' membawa data $buku
         return view('home_show', compact('buku'));
     }
 }
